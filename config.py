@@ -1,15 +1,17 @@
-# config.py
+NAMESPACE = "prod"
+APP_LABEL = "app=memory-hog"
+DEPLOYMENT_NAME = "memory-hog"
 
-NAMESPACE = "dev"
-POD_NAME = "payment-service-764f584496-lbvg2"
-DEPLOYMENT_NAME = "payment-service"
-APP_LABEL = "app=payment-service"
+MODEL = "llama3"
 
 ALLOWED_ACTIONS = [
-    "RESTART_POD",
-    "SCALE_DEPLOYMENT",
-    "DO_NOTHING",
-    "ESCALATE_TO_HUMAN"
+    "INCREASE_MEMORY",
+    "RESTART_DEPLOYMENT",
+    "ESCALATE_TO_HUMAN",
+    "DO_NOTHING"
 ]
 
-WAIT_TIME = 60
+NEW_MEMORY_LIMIT = "256Mi"
+
+CHECK_INTERVAL = 10
+RESTART_COOLDOWN = 60

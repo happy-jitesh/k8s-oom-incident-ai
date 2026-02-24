@@ -1,44 +1,89 @@
 import time
-from observer import collect_context, get_pod_status
-from llm_brain import llm_decide
-from actions import restart_pod, scale_deployment, notify
-from config import (
-    POD_NAME,
-    NAMESPACE,
-    DEPLOYMENT_NAME,
-    WAIT_TIME
+import subprocess
+
+from observer import (
+    get_unhealthy_pods,
+    get_memory_limits,
+    collect_cluster_context
 )
+
+from llm_brain import llm_decide
+from actions import (
+    increase_memory_limit,
+    restart_deployment,
+    notify
+)
+
+from config import *
 
 with open("prompts/incident_prompt.txt") as f:
     SYSTEM_PROMPT = f.read()
 
-def execute_action(action):
-    if action == "RESTART_POD":
-        restart_pod(DEPLOYMENT_NAME, NAMESPACE)
+last_restart_time = 0
 
-    elif action == "SCALE_DEPLOYMENT":
-        scale_deployment(DEPLOYMENT_NAME, NAMESPACE)
 
-    elif action == "DO_NOTHING":
-        notify("No action required")
+def can_restart():
 
-    elif action == "ESCALATE_TO_HUMAN":
-        notify("Escalating incident to human")
+    global last_restart_time
 
-def main():
-    notify("Incident Agent Started")
+    if time.time() - last_restart_time < RESTART_COOLDOWN:
+        notify("Restart cooldown active ⏳")
+        return False
 
-    context = collect_context(POD_NAME, NAMESPACE)
-    notify(f"Pod Status: {context['status']}")
+    last_restart_time = time.time()
+    return True
 
-    action = llm_decide(context, SYSTEM_PROMPT)
-    notify(f"LLM Decision: {action}")
 
-    execute_action(action)
+def controller_loop():
 
-    time.sleep(WAIT_TIME)
+    notify("AI Healing Controller Started 🚀")
 
-    notify("Incident resolved successfully ✅")
+    while True:
+
+        unhealthy_pods = get_unhealthy_pods(NAMESPACE, APP_LABEL)
+
+        if not unhealthy_pods:
+            notify("Cluster healthy ✅")
+            time.sleep(CHECK_INTERVAL)
+            continue
+
+        notify(f"Detected OOMKilled pods: {len(unhealthy_pods)}")
+
+        memory_limit = get_memory_limits(DEPLOYMENT_NAME, NAMESPACE)
+
+        cluster_context = collect_cluster_context(unhealthy_pods, memory_limit)
+
+        notify("Sending context to Llama3 🧠")
+
+        action = llm_decide(cluster_context, SYSTEM_PROMPT)
+
+        notify(f"LLM Decision: {action}")
+
+        if action == "INCREASE_MEMORY":
+
+            notify("Increasing memory limit 🚀")
+
+            increase_memory_limit(
+                DEPLOYMENT_NAME,
+                NAMESPACE,
+                NEW_MEMORY_LIMIT
+            )
+
+        if can_restart():
+
+            notify("Triggering rolling restart 🔁")
+
+            restart_deployment(DEPLOYMENT_NAME, NAMESPACE)
+
+            subprocess.run(
+                f"kubectl rollout status deployment {DEPLOYMENT_NAME} -n {NAMESPACE}",
+                shell=True
+            )
+
+            notify("Healing completed ✅")
+
+        time.sleep(CHECK_INTERVAL)
+
 
 if __name__ == "__main__":
-    main()
+    controller_loop()

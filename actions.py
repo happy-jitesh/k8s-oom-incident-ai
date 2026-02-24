@@ -1,17 +1,25 @@
-
 import subprocess
 
-def restart_pod(deployment, namespace):
+
+def increase_memory_limit(deployment, namespace, new_limit):
+
     subprocess.run(
-        f"kubectl rollout restart  deploy {deployment} -n {namespace}",
+        f"kubectl patch deployment {deployment} -n {namespace} "
+        f"--type='json' "
+        f"-p='[{{\"op\": \"replace\", "
+        f"\"path\": \"/spec/template/spec/containers/0/resources/limits/memory\", "
+        f"\"value\": \"{new_limit}\"}}]'",
         shell=True
     )
 
-def scale_deployment(deployment, namespace, replicas=3):
+
+def restart_deployment(deployment, namespace):
+
     subprocess.run(
-        f"kubectl scale deployment {deployment} -n {namespace} --replicas={replicas}",
+        f"kubectl rollout restart deployment {deployment} -n {namespace}",
         shell=True
     )
 
-def notify(message):
-    print(f"[NOTIFICATION]: {message}")
+
+def notify(msg):
+    print(f"[NOTIFICATION]: {msg}")
